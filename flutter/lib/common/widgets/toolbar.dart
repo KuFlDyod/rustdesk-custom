@@ -1205,6 +1205,15 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
         '';
     final i444 =
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: 'i444');
+    var av1 = false;
+    try {
+      final Map codecs = jsonDecode(
+          await bind.sessionAlternativeCodecs(sessionId: sessionId));
+      av1 = codecs['av1'] ?? false;
+    } catch (e) {
+      debugPrint("Coding mode: failed to read alternative codecs: $e");
+    }
+    final sharpCodec = av1 ? 'av1' : 'vp9';
     v.add(TToggleMenu(
         value: i444 &&
             quality == kRemoteImageQualityBest &&
@@ -1219,7 +1228,7 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
           await bind.sessionPeerOption(
               sessionId: sessionId,
               name: kOptionCodecPreference,
-              value: value ? 'av1' : 'auto');
+              value: value ? sharpCodec : 'auto');
           if (i444 != value) {
             await bind.sessionToggleOption(sessionId: sessionId, value: 'i444');
           }
