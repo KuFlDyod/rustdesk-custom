@@ -61,7 +61,7 @@ fn non_empty(v: Option<&'static str>) -> Option<&'static str> {
 }
 
 pub fn text_priority() -> bool {
-    config::Config::get_bool_option(OPTION_TEXT_PRIORITY)
+    config::Config::get_option(OPTION_TEXT_PRIORITY) == "Y"
 }
 
 pub fn text_priority_min_ratio(quality_ratio: f32, default_min: f32) -> f32 {
