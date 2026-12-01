@@ -180,6 +180,8 @@ jobs:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
+    env:
+      RD_APP_NAME: "${{ vars.RD_APP_NAME || 'RustDeskCustom' }}"
     strategy:
       fail-fast: false
       matrix:

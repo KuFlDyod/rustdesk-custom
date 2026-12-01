@@ -8,6 +8,9 @@ const API_SERVER: Option<&str> = option_env!("RD_API_SERVER");
 const SERVER_KEY: Option<&str> = option_env!("RD_KEY");
 // "incoming" for controlled-only hosts, "outgoing" for controller-only builds such as Android.
 const CONN_TYPE: Option<&str> = option_env!("RD_CONN_TYPE");
+// A distinct name gives the build its own config dir, IPC pipes and service, so it can run
+// beside an official RustDesk install.
+const APP_NAME: Option<&str> = option_env!("RD_APP_NAME");
 
 pub const OPTION_TEXT_PRIORITY: &str = "text-priority";
 // Bitrate floor relative to the configured quality while text priority is on; below it
@@ -15,6 +18,10 @@ pub const OPTION_TEXT_PRIORITY: &str = "text-priority";
 const TEXT_PRIORITY_MIN_RATIO: f32 = 0.6;
 
 pub fn apply() {
+    if let Some(v) = non_empty(APP_NAME) {
+        *config::APP_NAME.write().unwrap() = v.to_owned();
+    }
+
     let server = [
         (keys::OPTION_CUSTOM_RENDEZVOUS_SERVER, RENDEZVOUS_SERVER),
         (keys::OPTION_RELAY_SERVER, RELAY_SERVER),
