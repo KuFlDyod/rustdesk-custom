@@ -1,0 +1,42 @@
+services:
+  hbbs:
+    container_name: hbbs
+    image: rustdesk/rustdesk-server:1
+    # -k _ rejects clients that do not carry this server's public key.
+    command: hbbs -r ${RD_DOMAIN}:21117 -k _
+    ports:
+      - 21115:21115
+      - 21116:21116
+      - 21116:21116/udp
+    volumes:
+      - ./data:/root
+    depends_on:
+      - hbbr
+    restart: unless-stopped
+
+  hbbr:
+    container_name: hbbr
+    image: rustdesk/rustdesk-server:1
+    command: hbbr -k _
+    ports:
+      - 21117:21117
+    volumes:
+      - ./data:/root
+    restart: unless-stopped
+
+  nginx:
+    container_name: rd-nginx
+    image: nginx:1.27-alpine
+    ports:
+      - 80:80
+      - 443:443
+    environment:
+      - RD_DOMAIN=${RD_DOMAIN}
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - hbbs
+      - hbbr
+    restart: unless-stopped

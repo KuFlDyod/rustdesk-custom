@@ -64,6 +64,11 @@ env:
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
+  # Personal build: server details are baked in from repository secrets.
+  RD_RENDEZVOUS_SERVER: "${{ secrets.RD_RENDEZVOUS_SERVER }}"
+  RD_RELAY_SERVER: "${{ secrets.RD_RELAY_SERVER }}"
+  RD_API_SERVER: "${{ secrets.RD_API_SERVER }}"
+  RD_KEY: "${{ secrets.RD_KEY }}"
 
 # Builds that publish (upload-artifact: nightly and tags) neither restore nor save a cache: the
 # vcpkg binary, run-vcpkg, run-on-arch image and bridge caches are skipped there, and so is exporting
@@ -1499,6 +1504,8 @@ jobs:
     needs: [generate-bridge]
     name: build rustdesk android apk ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
+    env:
+      RD_CONN_TYPE: outgoing
     strategy:
       fail-fast: false
       matrix:
@@ -2182,6 +2189,7 @@ jobs:
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
             --volume "/opt/artifacts:/opt/artifacts"
+            --env RD_RENDEZVOUS_SERVER --env RD_RELAY_SERVER --env RD_API_SERVER --env RD_KEY
           shell: /bin/bash
           install: |
             apt-get update -y
