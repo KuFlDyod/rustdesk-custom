@@ -1,0 +1,21 @@
+name: Personal Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - devin/personal-build
+    paths-ignore:
+      - "deploy/**"
+      - "docs/**"
+
+permissions:
+  contents: write
+
+jobs:
+  run-personal-build:
+    uses: ./.github/workflows/flutter-build.yml
+    secrets: inherit
+    with:
+      upload-artifact: true
+      upload-tag: "personal"
