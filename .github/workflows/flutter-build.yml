@@ -2580,6 +2580,7 @@ jobs:
             ls -l "${PWD}"
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
+            --env RD_RENDEZVOUS_SERVER --env RD_RELAY_SERVER --env RD_API_SERVER --env RD_KEY
           shell: /bin/bash
           install: |
             apt-get update
