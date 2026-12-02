@@ -687,6 +687,16 @@ impl VideoQoS {
 
     // Lowest ratio the latest quality allows: keeps about 1Mbps at high resolutions.
     fn min_ratio(&self) -> f32 {
+        if crate::personal::text_priority() {
+            return crate::personal::text_priority_min_ratio(
+                self.latest_quality().ratio(),
+                self.default_min_ratio(),
+            );
+        }
+        self.default_min_ratio()
+    }
+
+    fn default_min_ratio(&self) -> f32 {
         let current_bitrate = self.bitrate();
         let ratio_1mbps = if current_bitrate > 0 {
             Some((self.ratio * 1000.0 / current_bitrate as f32).max(BR_MIN_HIGH_RESOLUTION))

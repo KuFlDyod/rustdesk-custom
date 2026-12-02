@@ -12,6 +12,9 @@ on:
       publish-update-metadata:
         type: boolean
         default: false
+      publish-release:
+        type: boolean
+        default: true
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -64,6 +67,11 @@ env:
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
+  # Personal build: server details are baked in from repository secrets.
+  RD_RENDEZVOUS_SERVER: "${{ secrets.RD_RENDEZVOUS_SERVER }}"
+  RD_RELAY_SERVER: "${{ secrets.RD_RELAY_SERVER }}"
+  RD_API_SERVER: "${{ secrets.RD_API_SERVER }}"
+  RD_KEY: "${{ secrets.RD_KEY }}"
 
 # Builds that publish (upload-artifact: nightly and tags) neither restore nor save a cache: the
 # vcpkg binary, run-vcpkg, run-on-arch image and bridge caches are skipped there, and so is exporting
@@ -136,12 +144,22 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             rustdesk.sbom.json
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-0-${{ strategy.job-index }}
+          path: |
+            rustdesk.sbom.json
+          retention-days: 7
+          if-no-files-found: ignore
 
   generate-bridge:
     needs: [validate-update-metadata-keys]
@@ -175,6 +193,8 @@ jobs:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
+    env:
+      RD_APP_NAME: "${{ vars.RD_APP_NAME || 'RustDeskCustom' }}"
     strategy:
       fail-fast: false
       matrix:
@@ -610,13 +630,24 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./SignOutput/rustdesk-*.msi
             ./SignOutput/rustdesk-*.exe
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-1-${{ strategy.job-index }}
+          path: |
+            ./SignOutput/rustdesk-*.msi
+            ./SignOutput/rustdesk-*.exe
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The fallback for the flutter version, we use Sciter for 32bit Windows.
   build-for-windows-sciter:
@@ -837,12 +868,22 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./SignOutput/rustdesk-*.exe
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-2-${{ strategy.job-index }}
+          path: |
+            ./SignOutput/rustdesk-*.exe
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-rustdesk-ios:
     if: ${{ inputs.upload-artifact }}
@@ -1266,13 +1307,23 @@ jobs:
           if-no-files-found: error
 
       - name: Publish DMG package
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             rustdesk*-${{ matrix.job.arch }}.dmg
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-3-${{ strategy.job-index }}
+          path: |
+            rustdesk*-${{ matrix.job.arch }}.dmg
+          retention-days: 7
+          if-no-files-found: ignore
 
   publish-signed-update-metadata:
     needs: [build-for-windows-flutter, build-for-windows-sciter, build-for-macOS]
@@ -1377,6 +1428,7 @@ jobs:
 
       - name: Upload signed update artifacts
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ inputs.publish-release }}
         with:
           prerelease: true
           fail_on_unmatched_files: true
@@ -1390,24 +1442,62 @@ jobs:
             ./artifacts/rustdesk-${{ env.VERSION }}-aarch64.dmg
             ./artifacts/rustdesk-${{ env.VERSION }}-x86_64.dmg
 
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-4-${{ strategy.job-index }}
+          path: |
+            ./artifacts/rustdesk-${{ env.VERSION }}-x86_64.exe
+            ./artifacts/rustdesk-${{ env.VERSION }}-x86_64.msi
+            ./artifacts/rustdesk-${{ env.VERSION }}-aarch64.exe
+            ./artifacts/rustdesk-${{ env.VERSION }}-aarch64.msi
+            ./artifacts/rustdesk-${{ env.VERSION }}-x86-sciter.exe
+            ./artifacts/rustdesk-${{ env.VERSION }}-aarch64.dmg
+            ./artifacts/rustdesk-${{ env.VERSION }}-x86_64.dmg
+          retention-days: 7
+          if-no-files-found: ignore
+
       # The release action replaces same-name assets, so keep published sidecars
       # until replacements are ready.
       - name: Upload signed update metadata signature
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ inputs.publish-release }}
         with:
           prerelease: true
           fail_on_unmatched_files: true
           tag_name: ${{ env.TAG_NAME }}
           files: ./rustdesk-update.json.sig
 
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-5-${{ strategy.job-index }}
+          path: |
+            ./rustdesk-update.json.sig
+          retention-days: 7
+          if-no-files-found: ignore
+
       # Clients discover the release through metadata, so publish it only after every referenced asset.
       - name: Publish signed update metadata
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ inputs.publish-release }}
         with:
           prerelease: true
           fail_on_unmatched_files: true
           tag_name: ${{ env.TAG_NAME }}
           files: ./rustdesk-update.json
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-6-${{ strategy.job-index }}
+          path: |
+            ./rustdesk-update.json
+          retention-days: 7
+          if-no-files-found: ignore
 
   publish_unsigned:
     needs:
@@ -1490,15 +1580,28 @@ jobs:
 
       - name: Publish unsigned app
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ inputs.publish-release }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: rustdesk-${{ env.VERSION }}-unsigned.tar.gz
 
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-7-${{ strategy.job-index }}
+          path: |
+            rustdesk-${{ env.VERSION }}-unsigned.tar.gz
+          retention-days: 7
+          if-no-files-found: ignore
+
   build-rustdesk-android:
     needs: [generate-bridge]
     name: build rustdesk android apk ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
+    env:
+      RD_CONN_TYPE: outgoing
     strategy:
       fail-fast: false
       matrix:
@@ -1800,7 +1903,7 @@ jobs:
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish signed apk package
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
@@ -1808,14 +1911,34 @@ jobs:
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-8-${{ strategy.job-index }}
+          path: |
+            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Publish unsigned apk package
-        if: env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             signed-apk/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-9-${{ strategy.job-index }}
+          path: |
+            signed-apk/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-rustdesk-android-universal:
     needs: [build-rustdesk-android]
@@ -1990,7 +2113,7 @@ jobs:
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish signed apk package
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
@@ -1998,14 +2121,34 @@ jobs:
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-10-${{ strategy.job-index }}
+          path: |
+            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Publish unsigned apk package
-        if: env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             signed-apk/rustdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-11-${{ strategy.job-index }}
+          path: |
+            signed-apk/rustdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-rustdesk-linux:
     needs: [generate-bridge]
@@ -2182,6 +2325,7 @@ jobs:
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
             --volume "/opt/artifacts:/opt/artifacts"
+            --env RD_RENDEZVOUS_SERVER --env RD_RELAY_SERVER --env RD_API_SERVER --env RD_KEY
           shell: /bin/bash
           install: |
             apt-get update -y
@@ -2420,7 +2564,7 @@ jobs:
         shell: bash
 
       - name: Publish debian/rpm package
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
@@ -2428,6 +2572,17 @@ jobs:
           files: |
             rustdesk-*.deb
             rustdesk-*.rpm
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-12-${{ strategy.job-index }}
+          path: |
+            rustdesk-*.deb
+            rustdesk-*.rpm
+          retention-days: 7
+          if-no-files-found: ignore
 
       # x86_64 also uploads on a PR (upload-artifact false), where it is the only way to get at the
       # deb that was just built.
@@ -2478,13 +2633,23 @@ jobs:
         shell: bash
 
       - name: Publish archlinux package
-        if: matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             res/rustdesk-${{ env.VERSION }}*.zst
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-13-${{ strategy.job-index }}
+          path: |
+            res/rustdesk-${{ env.VERSION }}*.zst
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-rustdesk-linux-sciter:
     if: ${{ inputs.upload-artifact }}
@@ -2572,6 +2737,7 @@ jobs:
             ls -l "${PWD}"
           dockerRunArgs: |
             --volume "${PWD}:/workspace"
+            --env RD_RENDEZVOUS_SERVER --env RD_RELAY_SERVER --env RD_API_SERVER --env RD_KEY
           shell: /bin/bash
           install: |
             apt-get update
@@ -2737,13 +2903,23 @@ jobs:
           done
 
       - name: Publish debian package
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-14-${{ strategy.job-index }}
+          path: |
+            rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload deb
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -2797,13 +2973,23 @@ jobs:
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-${{ matrix.job.arch }}
 
       - name: Publish appimage package
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./appimage/rustdesk-${{ env.VERSION }}-*.AppImage
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-15-${{ strategy.job-index }}
+          path: |
+            ./appimage/rustdesk-${{ env.VERSION }}-*.AppImage
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-flatpak:
     name: Build flatpak ${{ matrix.job.target }}${{ matrix.job.suffix }}
@@ -2885,11 +3071,22 @@ jobs:
 
       - name: Publish flatpak package
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ inputs.publish-release }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             flatpak/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-16-${{ strategy.job-index }}
+          path: |
+            flatpak/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
+          retention-days: 7
+          if-no-files-found: ignore
 
   build-rustdesk-web:
     if: False
@@ -2974,10 +3171,20 @@ jobs:
           popd
 
       - name: Publish web
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
             flutter/build/rustdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}.tar.gz
+
+      - name: Upload release files as artifact
+        if: ${{ !inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: personal-${{ github.job }}-17-${{ strategy.job-index }}
+          path: |
+            flutter/build/rustdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}.tar.gz
+          retention-days: 7
+          if-no-files-found: ignore

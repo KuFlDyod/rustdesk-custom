@@ -1197,6 +1197,46 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
         child: Text(translate('Use all my displays for the remote session'))));
   }
 
+  if (versionCmp(pi.version, "1.2.4") >= 0) {
+    final quality =
+        await bind.sessionGetImageQuality(sessionId: sessionId) ?? '';
+    final codec = await bind.sessionGetOption(
+            sessionId: sessionId, arg: kOptionCodecPreference) ??
+        '';
+    final i444 =
+        bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: 'i444');
+    var av1 = false;
+    try {
+      final Map codecs = jsonDecode(
+          await bind.sessionAlternativeCodecs(sessionId: sessionId));
+      av1 = codecs['av1'] ?? false;
+    } catch (e) {
+      debugPrint("Coding mode: failed to read alternative codecs: $e");
+    }
+    final sharpCodec = av1 ? 'av1' : 'vp9';
+    v.add(TToggleMenu(
+        value: i444 &&
+            quality == kRemoteImageQualityBest &&
+            (codec == 'av1' || codec == 'vp9'),
+        onChanged: (value) async {
+          if (value == null) return;
+          await bind.sessionSetImageQuality(
+              sessionId: sessionId,
+              value: value
+                  ? kRemoteImageQualityBest
+                  : kRemoteImageQualityBalanced);
+          await bind.sessionPeerOption(
+              sessionId: sessionId,
+              name: kOptionCodecPreference,
+              value: value ? sharpCodec : 'auto');
+          if (i444 != value) {
+            await bind.sessionToggleOption(sessionId: sessionId, value: 'i444');
+          }
+          bind.sessionChangePreferCodec(sessionId: sessionId);
+        },
+        child: Text(translate('Coding mode'))));
+  }
+
   // 444
   final codec_format = ffi.qualityMonitorModel.data.codecFormat;
   if (versionCmp(pi.version, "1.2.4") >= 0 &&

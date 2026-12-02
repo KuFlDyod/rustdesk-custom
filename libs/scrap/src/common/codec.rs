@@ -289,6 +289,13 @@ impl Encoder {
                 auto_codec = CodecFormat::VP8
             }
         }
+        if all_prefer_i444(&decodings) {
+            auto_codec = if av1_useable && av1_test {
+                CodecFormat::AV1
+            } else {
+                CodecFormat::VP9
+            };
+        }
 
         *format = match preference {
             PreferCodec::VP8 => CodecFormat::VP8,
@@ -418,6 +425,14 @@ impl Encoder {
         };
         prefer_i444 && i444_useable && !decodings.is_empty()
     }
+}
+
+// Auto codec skips H26x when every viewer asked for 4:4:4, which only the VP9/AV1 software path provides.
+fn all_prefer_i444(decodings: &HashMap<i32, SupportedDecoding>) -> bool {
+    !decodings.is_empty()
+        && decodings
+            .values()
+            .all(|d| d.prefer_chroma == Chroma::I444.into())
 }
 
 impl Decoder {
